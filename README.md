@@ -130,10 +130,17 @@ MIT. See [LICENSE](LICENSE).
 <!-- PORTFOLIO_STACK_START -->
 ## Part of the Proof-Carrying Agents stack
 
-| Repository | Role in the stack |
+This repository belongs to **Layer 6. Agent fleet operations, durable kernels, and economics** in Mark Lerner's open-source [Proof-Carrying Agents portfolio](https://github.com/MarkLernReBar). Every repository replaces prompt guesswork with a mechanical check you can verify offline.
+
+| Repository | Mechanical guarantee |
 | --- | --- |
-| [MarkLernReBar](https://github.com/MarkLernReBar) | Portfolio overview and architecture notes across the Proof-Carrying Agents stack. |
-| [antigravity-plugin-hillclimb](https://github.com/MarkLernReBar/antigravity-plugin-hillclimb) | Outcome-driven hill-climbing runtime and visual review plugin for Antigravity. |
-| [deepfleet](https://github.com/MarkLernReBar/deepfleet) | Autonomous multi-agent orchestration workspace with schedules, channels, and Deep Agents worker integration. |
-| [mcp-grant-proxy](https://github.com/MarkLernReBar/mcp-grant-proxy) | Zero-secret stdio MCP proxy with single-use HMAC-SHA256 grants and redacted Run Capsules. |
+| [deepfleet](https://github.com/MarkLernReBar/deepfleet) | Self-hostable mission control for LangChain Deep Agents with Python code eject |
+| **antigravity-plugin-openrouter** (this repo) | Native multi-model OpenRouter subagents and live CoT/cost MCP App telemetry |
+| [agent-motion-runtime](https://github.com/MarkLernReBar/agent-motion-runtime) | Motion-routed LangGraph middleware, prose-first gate, and algebraic capability gates |
+| [durable-agent-kernel](https://github.com/MarkLernReBar/durable-agent-kernel) | Crash-resumable batch kernel with fencing tokens, canary circuit breakers, and redaction |
+| [agent-bandit-policy](https://github.com/MarkLernReBar/agent-bandit-policy) | Stdlib contextual-bandit step selection, early-stop guardrails, and SQLite audit logs |
+| [bb-change-gate](https://github.com/MarkLernReBar/bb-change-gate) | Zero-LLM flock SHA-256 cron change gate skipping idle wakes at $0 |
+| [survive-cap](https://github.com/MarkLernReBar/survive-cap) | Pure-Python Kaplan-Meier survival curves preventing 2.4x multi-step queue overbooking |
+
+Explore all 6 layers and the complete architecture map on the [MarkLernReBar profile](https://github.com/MarkLernReBar).
 <!-- PORTFOLIO_STACK_END -->
