@@ -1,0 +1,139 @@
+# antigravity-plugin-openrouter
+
+**Native multi-model OpenRouter subagent runtime and live telemetry cockpit for Antigravity.**
+It delegates coding, refactoring, testing, and read-only research to 300+ OpenRouter models (DeepSeek, Claude, GPT, Kimi, GLM, Qwen) through Antigravity's native `invoke_subagent` and `send_message` interfaces, backed by a TypeScript MCP App streaming chain-of-thought reasoning, tool calls, touched files, KV-cache hits, USD spend, and automatic continuation on `finish_reason=length`.
+
+[![CI](https://github.com/MarkLernReBar/antigravity-plugin-openrouter/actions/workflows/ci.yml/badge.svg)](https://github.com/MarkLernReBar/antigravity-plugin-openrouter/actions/workflows/ci.yml)
+[![Node 22+](https://img.shields.io/badge/node-22%2B-339933)](package.json)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](skills/openrouter/scripts/or_agent.py)
+[![Tests](https://img.shields.io/badge/tests-7%20passed-2ea44f)](tests/test_openrouter_scripts.py)
+[![MCP Apps](https://img.shields.io/badge/protocol-MCP%20Apps-6366f1)](src/mcp-server.ts)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+## Why standard approaches break
+
+| Workflow need | Raw API scripts or single-provider IDEs | What antigravity-plugin-openrouter provides |
+| --- | --- | --- |
+| Multi-model parallel delegation | Wrapper scripts bypass IDE cards, worktrees, and reactive completion wakeups. | Bundled `openrouter` and `openrouter-research` subagents run through native `invoke_subagent` with `inherit`, `share`, or `branch` worktrees and reactive completion. |
+| Truncation on hybrid reasoning models | Long responses stop mid-file when `finish_reason=length` fires and exit zero silently. | `or_task.py` detects `finish_reason=length`, anchors on the last 240 characters, auto-continues up to 4 turns, and exits with code 2 if output remains truncated. |
+| Multi-turn follow-ups and prompt cache hits | Follow-up runs start cold, lose earlier tool reads, and miss provider KV caches. | `trace_store.py` binds `$ANTIGRAVITY_CONVERSATION_ID` to `<run_id>.messages.json`, pins `stickyProvider`, and compacts old tool payloads after 16 recent messages. |
+| Live telemetry during autonomous runs | Background scripts hide reasoning, tool invocations, touched files, and spend until exit. | `openrouter_agents` renders a React MCP App in Antigravity's Left Sidebar (`global`) and Right Side Pane (`aux_pane`) polling run summaries every second with Stop and Resume controls. |
+| Workspace isolation and exit checks | Ad-hoc tool loops allow path escapes, leak env tokens, or stop before tests pass. | `or_agent.py` resolves all paths inside the workspace root, strips API keys from child shell env, enforces `--read-only` on research workers, and runs `Verify:` gates before completion. |
+
+## Verify in 30 seconds
+
+Install dependencies, build the single-file MCP App UI and Node server, check Python script syntax, and run the offline unit suite without any API keys:
+
+```sh
+npm ci && npm run build
+python3 -m py_compile skills/openrouter/scripts/*.py
+python3 -m unittest discover -s tests -v
+```
+
+Expected output from a clean checkout:
+
+```text
+Built dist/app.html (599.7 KiB)
+Built dist/mcp-server.mjs
+test_default_model_round_trips_and_aliases_resolve ... ok
+test_compaction_shortens_old_tool_outputs_only ... ok
+test_parse_prompt_directives_extracts_headers_and_inline_slug ... ok
+test_read_write_edit_and_readonly_guard ... ok
+test_workspace_path_sandboxing_blocks_escape ... ok
+test_checkpoint_save_and_resume ... ok
+test_resolve_api_key_prefers_env_without_default_aws_secret ... ok
+
+Ran 7 tests in 0.004s
+
+OK
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+  T["Antigravity Thread"] -->|"invoke_subagent(TypeName='openrouter' | 'openrouter-research')"| B["Subagent Bridge (agents/*.md)"]
+  B -->|"--from-agy-subagent"| A["or_agent.py (tool loop + verify gate)"]
+  T -->|"CLI / multi-model compare"| K["or_task.py (SSE + auto-continue)"]
+  T -->|"Catalog, Decisions, Batch, Media"| RMCP["Remote OpenRouter MCP (openrouter_openrouter)"]
+  A -->|"Sticky provider + SSE"| OR["OpenRouter Chat Completions API"]
+  K -->|"SSE stream"| OR
+  A -->|"Atomic JSON + JSONL + checkpoints"| DATA["~/.gemini/antigravity/plugin_data/openrouter/runs/"]
+  K -->|"Atomic JSON + JSONL"| DATA
+  DATA -->|"1s poll + Stop/Resume"| LMCP["Local MCP App (openrouter_agents: dist/mcp-server.mjs)"]
+  LMCP -->|"dist/app.html"| UI["Antigravity Left Sidebar (global) & Right Side Pane (aux_pane)"]
+```
+
+### Components
+
+1. **Remote OpenRouter MCP (`openrouter_openrouter`)**. Connects to `https://mcp.openrouter.ai/mcp` using `OPENROUTER_API_KEY` for live model discovery (`list-models`, `list-daily-model-rankings`, `list-benchmarks`), quick prompts, typed Decisions, Batch API jobs, and media tools.
+2. **Local OpenRouter Agents MCP App (`openrouter_agents`)**. Runs `dist/mcp-server.mjs` and serves the bundled React interface in `dist/app.html`. Exposes `openrouter_monitor`, `openrouter_subagent`, `openrouter_fanout`, and `openrouter_runs` along with UI-only polling, stop, resume, and clear actions.
+3. **Native Antigravity subagent bridges (`agents/openrouter.md`, `agents/openrouter-research.md`)**. Invokes `$HOME/.gemini/config/plugins/openrouter/bin/or-agent --from-agy-subagent` (adding `--read-only` for research), streams turn progress into the Side Panel tab, and relays the final report via `send_message`.
+4. **Python execution runtime (`skills/openrouter/scripts/`)**. Uses only the Python 3.11+ standard library across four modules:
+   - `or_agent.py` runs the multi-turn workspace tool loop (`file_outline`, `read_file`, `list_dir`, `search_files`, `write_file`, `edit_file`, `run_command`), sticky provider routing, context compaction, and `Verify:` gates.
+   - `or_task.py` runs single-model or concurrent multi-model tasks with SSE streaming, local file/image/PDF attachments, JSON Schema output, and automatic `finish_reason=length` continuation.
+   - `model_resolver.py` resolves exact slugs, `:online`/`:nitro`/`:floor`/`:free` suffixes, rolling aliases, and fuzzy natural names against a 15-minute local catalog cache.
+   - `trace_store.py` manages atomic run summaries, append-only `.events.jsonl` logs, `.messages.json` checkpoints, and conversation-to-run bindings.
+
+## Install into Antigravity
+
+Clone this repository into your Antigravity plugins directory, build the bundle, and export your OpenRouter key:
+
+```sh
+git clone https://github.com/MarkLernReBar/antigravity-plugin-openrouter.git ~/.gemini/config/plugins/openrouter
+cd ~/.gemini/config/plugins/openrouter
+npm ci && npm run build
+export OPENROUTER_API_KEY="your-openrouter-api-key"
+```
+
+By default, `or_task.py` reads `OPENROUTER_API_KEY` from the environment. To resolve credentials from AWS Secrets Manager instead, set `OPENROUTER_AWS_SECRET_ID` (and optionally `OPENROUTER_AWS_REGION`, which defaults to `us-east-1`). Set `OPENROUTER_PREFER_ENV=1` to keep the environment variable ahead of AWS Secrets Manager.
+
+## Usage
+
+### Native Antigravity subagents
+
+Delegate work through `invoke_subagent` with `TypeName: "openrouter"` for coding and shell execution or `TypeName: "openrouter-research"` for strictly read-only analysis. Put optional directives at the top of `Prompt`:
+
+```text
+Model: deepseek/deepseek-v4.1-flash-1017
+Verify: pytest -q tests/test_auth.py
+Reasoning: medium
+Max-Turns: 35
+
+Implement refresh-token rotation in src/auth.py and cover expiry edge cases in tests/test_auth.py.
+```
+
+Send follow-up instructions to the same worker with `send_message(Recipient="<conversation-id>", Message="...")` or by typing in its Side Panel tab. `or-agent` loads the saved checkpoint automatically without re-reading unchanged files.
+
+### Standalone CLI tools
+
+Run a single agentic coding slice or parallel multi-model comparison directly from the shell:
+
+```sh
+# Set persistent default model
+./bin/or-agent --set-default-model deepseek/deepseek-v4.1-flash-1017
+
+# Run a workspace-scoped coding subagent with a test gate
+./bin/or-agent -m deepseek/deepseek-v4.1-flash-1017 --cwd /path/to/repo \
+  --allow-shell --verify-cmd "pytest -q" \
+  -p "Fix off-by-one pagination in src/api.py"
+
+# Compare two models side by side on the same attached file
+./bin/or-task -m deepseek/deepseek-v4.1-flash-1017 -m anthropic/claude-sonnet-4 \
+  -f src/api.py -p "Find concurrency bugs and cite exact line numbers."
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+<!-- PORTFOLIO_STACK_START -->
+## Part of the Proof-Carrying Agents stack
+
+| Repository | Role in the stack |
+| --- | --- |
+| [MarkLernReBar](https://github.com/MarkLernReBar) | Portfolio overview and architecture notes across the Proof-Carrying Agents stack. |
+| [antigravity-plugin-hillclimb](https://github.com/MarkLernReBar/antigravity-plugin-hillclimb) | Outcome-driven hill-climbing runtime and visual review plugin for Antigravity. |
+| [deepfleet](https://github.com/MarkLernReBar/deepfleet) | Autonomous multi-agent orchestration workspace with schedules, channels, and Deep Agents worker integration. |
+| [mcp-grant-proxy](https://github.com/MarkLernReBar/mcp-grant-proxy) | Zero-secret stdio MCP proxy with single-use HMAC-SHA256 grants and redacted Run Capsules. |
+<!-- PORTFOLIO_STACK_END -->

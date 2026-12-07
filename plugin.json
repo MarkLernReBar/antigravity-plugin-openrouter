@@ -1,0 +1,14 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "openrouter",
+  "displayName": "OpenRouter",
+  "description": "Use any OpenRouter model as a native Antigravity subagent (with identical Overview -> Subagents UI, Side Panel tabs, worktrees, and send_message follow-ups), backed by live catalog tools and real-time cost/trace telemetry.",
+  "version": "1.3.0",
+  "logo": "assets/logo.svg",
+  "homepage": "https://openrouter.ai/docs/guides/overview/mcp-server",
+  "suggestedPrompts": [
+    "Spawn 2 parallel OpenRouter subagents (DeepSeek V4.1 Flash) in shared worktrees to implement and test these modules",
+    "Use an openrouter-research subagent with Kimi K3.1 Pro to audit this codebase for concurrency bugs",
+    "Compare answers from 3 frontier OpenRouter models on this architecture trade-off and synthesize the winner"
+  ]
+}

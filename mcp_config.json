@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "openrouter": {
+      "serverUrl": "https://mcp.openrouter.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${OPENROUTER_API_KEY}"
+      },
+      "timeoutSeconds": 600
+    },
+    "agents": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/mcp-server.mjs",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ],
+      "timeoutSeconds": 600
+    }
+  }
+}
