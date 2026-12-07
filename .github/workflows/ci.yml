@@ -5,21 +5,51 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
-      - uses: actions/setup-python@v5
+
+      - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
-      - name: Install Node dependencies and build MCP App bundle
-        run: npm ci && npm run build
-      - name: Check Python script syntax
-        run: python3 -m py_compile skills/openrouter/scripts/*.py
-      - name: Run Python unit tests
-        run: python3 -m unittest discover -s tests -v
+          python-version: "3.12"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build MCP App bundle and server
+        run: npm run build
+
+      - name: Run TypeScript tests
+        run: npm test
+
+      - name: Install Python check tools
+        run: python -m pip install --upgrade pip ruff mypy pytest
+
+      - name: Python lint
+        run: ruff check skills tests examples
+
+      - name: Python typecheck
+        run: mypy skills tests examples --ignore-missing-imports
+
+      - name: Run Python tests
+        run: pytest -v
+
+      - name: Run offline demo
+        run: python3 examples/demo.py

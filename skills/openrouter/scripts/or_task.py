@@ -16,20 +16,24 @@ import argparse
 import base64
 import concurrent.futures
 import json
+import logging
 import mimetypes
 import os
 import pathlib
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from trace_store import RunTraceRecorder, detect_conversation_id  # noqa: E402
+from trace_store import RunTraceRecorder, detect_conversation_id
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 MCP_CONFIG_PATH = pathlib.Path.home() / ".gemini/config/plugins/openrouter/mcp_config.json"
@@ -52,14 +56,25 @@ def _fetch_aws_sm_key() -> str:
         return ""
     raw = ""
     try:
-        import boto3  # type: ignore
+        import boto3  # type: ignore[import-not-found]
+        from botocore.exceptions import (  # type: ignore[import-not-found]
+            BotoCoreError,
+            ClientError,
+        )
+    except ImportError:
+        boto3 = None
+        BotoCoreError = ClientError = OSError
 
-        sm = boto3.client("secretsmanager", region_name=region)
-        raw = str(sm.get_secret_value(SecretId=secret_id).get("SecretString") or "").strip()
-    except Exception:
+    if boto3 is not None:
         try:
-            import subprocess
+            sm = boto3.client("secretsmanager", region_name=region)
+            raw = str(sm.get_secret_value(SecretId=secret_id).get("SecretString") or "").strip()
+        except (BotoCoreError, ClientError, OSError, ValueError):
+            logger.debug("boto3 secret fetch failed for %s; falling back to aws CLI", secret_id)
+            raw = ""
 
+    if not raw:
+        try:
             res = subprocess.run(
                 [
                     "aws",
@@ -77,10 +92,11 @@ def _fetch_aws_sm_key() -> str:
                 capture_output=True,
                 text=True,
                 timeout=10,
+                check=False,
             )
             if res.returncode == 0:
                 raw = res.stdout.strip()
-        except Exception:
+        except (OSError, subprocess.SubprocessError):
             raw = ""
     if not raw:
         return ""
@@ -94,8 +110,8 @@ def _fetch_aws_sm_key() -> str:
                     or parsed.get("key")
                     or next((v for v in parsed.values() if isinstance(v, str) and v.strip()), "")
                 ).strip()
-        except Exception:
-            pass
+        except json.JSONDecodeError:
+            logger.debug("Secret payload is plain text, not JSON")
     if raw:
         _CACHED_SM_KEY = raw
     return raw
@@ -121,8 +137,8 @@ def resolve_api_key() -> str:
                     token = auth[7:].strip()
                     if token and not token.startswith("${"):
                         return token
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError, ValueError):
+            logger.debug("Could not read MCP config at %s", MCP_CONFIG_PATH, exc_info=True)
     raise SystemExit(
         "Error: OPENROUTER_API_KEY not found in environment, optional AWS Secrets Manager "
         f"(set OPENROUTER_AWS_SECRET_ID), or {MCP_CONFIG_PATH}."
@@ -520,7 +536,7 @@ def call_one_model(
             "elapsed_s": elapsed,
             "error": body,
         }
-    except Exception as e:
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError, RuntimeError, TimeoutError) as e:
         elapsed = round(time.monotonic() - t0, 2)
         recorder.finish("error", error=str(e), phase_detail="Request failed")
         return {

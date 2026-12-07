@@ -11,13 +11,17 @@ or omit the model altogether (falling back to `${PLUGIN_DATA}/config.json`
 from __future__ import annotations
 
 import json
+import logging
 import pathlib
 import re
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
 from trace_store import default_data_dir
+
+logger = logging.getLogger(__name__)
 
 MODELS_API_URL = "https://openrouter.ai/api/v1/models"
 CACHE_TTL_SEC = 900  # 15 minutes
@@ -43,8 +47,8 @@ def get_default_model(data_dir: pathlib.Path | None = None) -> str:
             dm = str(cfg.get("defaultModel") or "").strip()
             if dm:
                 return dm
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError, ValueError):
+            logger.debug("Ignoring unreadable model config %s", cfg_path, exc_info=True)
     return FALLBACK_DEFAULT_MODEL
 
 
@@ -56,7 +60,7 @@ def set_default_model(slug: str, data_dir: pathlib.Path | None = None) -> str:
     if cfg_path.exists():
         try:
             cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError):
             cfg = {}
     cfg["defaultModel"] = slug.strip()
     cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
@@ -70,8 +74,8 @@ def _load_catalog(api_key: str, data_dir: pathlib.Path | None = None) -> list[di
     if cache_path.exists() and (time.time() - cache_path.stat().st_mtime) < CACHE_TTL_SEC:
         try:
             return json.loads(cache_path.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError, ValueError):
+            logger.debug("Ignoring corrupt models cache %s", cache_path, exc_info=True)
     try:
         req = urllib.request.Request(
             MODELS_API_URL,
@@ -85,12 +89,12 @@ def _load_catalog(api_key: str, data_dir: pathlib.Path | None = None) -> list[di
         if items:
             cache_path.write_text(json.dumps(items), encoding="utf-8")
         return items
-    except Exception:
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError):
         if cache_path.exists():
             try:
                 return json.loads(cache_path.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError, ValueError):
+                logger.debug("Ignoring stale fallback cache %s", cache_path, exc_info=True)
         return []
 
 

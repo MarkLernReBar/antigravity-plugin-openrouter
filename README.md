@@ -6,7 +6,7 @@ It delegates coding, refactoring, testing, and read-only research to 300+ OpenRo
 [![CI](https://github.com/MarkLernReBar/antigravity-plugin-openrouter/actions/workflows/ci.yml/badge.svg)](https://github.com/MarkLernReBar/antigravity-plugin-openrouter/actions/workflows/ci.yml)
 [![Node 22+](https://img.shields.io/badge/node-22%2B-339933)](package.json)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](skills/openrouter/scripts/or_agent.py)
-[![Tests](https://img.shields.io/badge/tests-7%20passed-2ea44f)](tests/test_openrouter_scripts.py)
+[![Tests](https://img.shields.io/badge/tests-31%20passing%20(14%20ts%20%2B%2017%20pytest)-2ea44f)](tests/test_openrouter_scripts.py)
 [![MCP Apps](https://img.shields.io/badge/protocol-MCP%20Apps-6366f1)](src/mcp-server.ts)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -22,12 +22,17 @@ It delegates coding, refactoring, testing, and read-only research to 300+ OpenRo
 
 ## Verify in 30 seconds
 
-Install dependencies, build the single-file MCP App UI and Node server, check Python script syntax, and run the offline unit suite without any API keys:
+Install dependencies, typecheck, build the single-file MCP App UI and Node server, lint and typecheck the Python runtime, run all 31 offline tests (14 TypeScript and 17 Python), and execute the offline demo without API keys:
 
 ```sh
-npm ci && npm run build
-python3 -m py_compile skills/openrouter/scripts/*.py
-python3 -m unittest discover -s tests -v
+npm ci
+npm run typecheck
+npm run build
+npm test
+ruff check skills tests examples
+mypy skills tests examples --ignore-missing-imports
+pytest -v
+python3 examples/demo.py
 ```
 
 Expected output from a clean checkout:
@@ -35,17 +40,13 @@ Expected output from a clean checkout:
 ```text
 Built dist/app.html (599.7 KiB)
 Built dist/mcp-server.mjs
-test_default_model_round_trips_and_aliases_resolve ... ok
-test_compaction_shortens_old_tool_outputs_only ... ok
-test_parse_prompt_directives_extracts_headers_and_inline_slug ... ok
-test_read_write_edit_and_readonly_guard ... ok
-test_workspace_path_sandboxing_blocks_escape ... ok
-test_checkpoint_save_and_resume ... ok
-test_resolve_api_key_prefers_env_without_default_aws_secret ... ok
-
-Ran 7 tests in 0.004s
-
-OK
+tests 14 | pass 14 | fail 0
+All checks passed!
+Success: no issues found in 6 source files
+17 passed in 0.09s
+OpenRouter Plugin Offline Demo
+Continuation run: ... | ok=True | continuations=1
+Telemetry rollup: prompt=2610 cached=1080 completion=270 reasoning=76 cost=$0.00190
 ```
 
 ## Architecture

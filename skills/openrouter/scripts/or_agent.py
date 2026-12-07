@@ -19,6 +19,7 @@ import argparse
 import concurrent.futures
 import fnmatch
 import json
+import logging
 import os
 import pathlib
 import re
@@ -30,13 +31,15 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from model_resolver import resolve_model_slug, set_default_model  # noqa: E402
-from or_task import OPENROUTER_CHAT_URL, resolve_api_key  # noqa: E402
-from trace_store import (  # noqa: E402
+from model_resolver import resolve_model_slug, set_default_model
+from or_task import OPENROUTER_CHAT_URL, resolve_api_key
+from trace_store import (
     RunTraceRecorder,
     detect_conversation_id,
     extract_latest_subagent_turn,
@@ -356,7 +359,8 @@ def execute_tool(
                     continue
                 try:
                     src_lines = fp.read_text(encoding="utf-8").splitlines()
-                except Exception:
+                except (OSError, UnicodeDecodeError):
+                    logger.debug("Skipping unreadable file during search: %s", fp)
                     continue
                 rel = fp.relative_to(workspace)
                 for idx, line in enumerate(src_lines):
@@ -474,6 +478,7 @@ def execute_tool(
                 capture_output=True,
                 text=True,
                 timeout=timeout_s,
+                check=False,
             )
             combined = (proc.stdout or "") + (("\n--- stderr ---\n" + proc.stderr) if proc.stderr else "")
             for sv in secret_values:
@@ -484,7 +489,7 @@ def execute_tool(
             return f"Exit code: {proc.returncode}\n{combined.strip()}", proc.returncode == 0
 
         return f"Error: Unknown tool '{name}'", False
-    except Exception as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, re.error) as exc:
         return f"Error executing {name}: {exc}", False
 
 
@@ -871,8 +876,8 @@ def run_single_subagent(args: argparse.Namespace) -> dict[str, Any]:
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         try:
             signal.signal(sig, _handle_stop_signal)
-        except Exception:
-            pass
+        except (OSError, ValueError, RuntimeError):
+            logger.debug("Unable to register signal handler for %s", sig)
 
     tools = build_tool_schemas(read_only=read_only, allow_shell=allow_shell)
     sticky_provider: str | None = recorder.state.get("stickyProvider")
@@ -1132,7 +1137,7 @@ def run_single_subagent(args: argparse.Namespace) -> dict[str, Any]:
         body = exc.read().decode("utf-8", errors="replace")
         recorder.finish("error", error=f"HTTP {exc.code}: {body}", phase_detail=f"HTTP {exc.code} error")
         return {"run_id": recorder.run_id, "role": recorder.state["role"], "status": "error", "error": body}
-    except Exception as exc:
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError, RuntimeError, TimeoutError) as exc:
         recorder.finish("error", error=str(exc), phase_detail="Subagent failed")
         return {"run_id": recorder.run_id, "role": recorder.state["role"], "status": "error", "error": str(exc)}
 

@@ -10,18 +10,23 @@ Writes atomic run summaries (`<run_id>.json`), append-only trace events
 from __future__ import annotations
 
 import json
+import logging
 import os
 import pathlib
 import re
 import time
+import urllib.error
 import urllib.request
 import uuid
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 CONV_UUID_RE = re.compile(
     r"/brain/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)",
     re.IGNORECASE,
 )
+UUID_RE = re.compile(r"[0-9a-fA-F-]{36}")
 MSG_HEADER_RE = re.compile(
     r"\[Message\]\s+timestamp=\S+\s+sender=([^\s]+)\s+priority=\S+\s+content=(.*)",
     re.DOTALL,
@@ -55,7 +60,7 @@ def query_agy_conversation_meta(conv_id: str) -> dict[str, Any]:
         )
         with urllib.request.urlopen(req, timeout=1.2) as resp:
             return json.loads(resp.read().decode("utf-8")).get("conversation") or {}
-    except Exception:
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError):
         return {}
 
 
@@ -73,7 +78,8 @@ def extract_latest_subagent_turn(subagent_conv_id: str) -> dict[str, Any] | None
                 continue
             try:
                 step = json.loads(raw)
-            except Exception:
+            except json.JSONDecodeError:
+                logger.debug("Skipping malformed JSONL line in %s", fpath)
                 continue
             tp = step.get("type")
             content = step.get("content") or ""
@@ -98,7 +104,7 @@ def extract_latest_subagent_turn(subagent_conv_id: str) -> dict[str, Any] | None
                     # Ignore background task completion messages (`<conv>/task-123`)
                     if "/task-" in sender:
                         continue
-                    parent_uuid = sender if re.fullmatch(r"[0-9a-fA-F-]{36}", sender) else None
+                    parent_uuid = sender if UUID_RE.fullmatch(sender) else None
                     return {
                         "step_index": step.get("step_index", idx),
                         "sender": sender,
@@ -113,7 +119,7 @@ def load_conv_session(subagent_conv_id: str, data_dir: pathlib.Path | None = Non
     if p.exists():
         try:
             return json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError):
             return None
     return None
 
@@ -180,6 +186,7 @@ class RunTraceRecorder:
         self._last_flush = 0.0
         self._seq = 0
 
+        self.state: dict[str, Any]
         if existing_state is not None:
             if self.events_path.exists():
                 self._seq = sum(
@@ -205,7 +212,7 @@ class RunTraceRecorder:
             return
 
         started = now_ms()
-        self.state: dict[str, Any] = {
+        self.state = {
             "runId": self.run_id,
             "kind": kind,
             "role": role or model,
@@ -269,7 +276,7 @@ class RunTraceRecorder:
         run_id: str,
         data_dir: pathlib.Path | None = None,
         subagent_conversation_id: str | None = None,
-    ) -> tuple["RunTraceRecorder", list[dict[str, Any]]]:
+    ) -> tuple[RunTraceRecorder, list[dict[str, Any]]]:
         base = (data_dir or default_data_dir()) / "runs"
         summary_file = base / f"{run_id}.json"
         messages_file = base / f"{run_id}.messages.json"

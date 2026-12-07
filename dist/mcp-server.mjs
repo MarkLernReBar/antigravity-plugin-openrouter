@@ -14599,7 +14599,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve2.call(this, root, ref);
+      let _sch = resolve3.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -14626,7 +14626,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve2(root, ref) {
+    function resolve3(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -15490,7 +15490,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve2(baseURI, relativeURI, options) {
+    function resolve3(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -15881,7 +15881,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve2,
+      resolve: resolve3,
       resolveComponent,
       equal,
       serialize,
@@ -18872,16 +18872,9 @@ var require_dist = __commonJS({
 
 // src/mcp-server.ts
 import { spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join as join2, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/zod/v3/external.js
@@ -26528,7 +26521,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve2) => setTimeout(resolve2, pollInterval));
+        await new Promise((resolve3) => setTimeout(resolve3, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error40) {
@@ -26545,7 +26538,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const earlyReject = (error40) => {
         reject(error40);
       };
@@ -26623,7 +26616,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve2(parseResult.data);
+            resolve3(parseResult.data);
           }
         } catch (error40) {
           reject(error40);
@@ -26885,12 +26878,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve2, interval);
+      const timeoutId = setTimeout(resolve3, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -28030,7 +28023,7 @@ var McpServer = class {
     let task = createTaskResult.task;
     const pollInterval = task.pollInterval ?? 5e3;
     while (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") {
-      await new Promise((resolve2) => setTimeout(resolve2, pollInterval));
+      await new Promise((resolve3) => setTimeout(resolve3, pollInterval));
       const updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask) {
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -28694,12 +28687,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve2) => {
+    return new Promise((resolve3) => {
       const json2 = serializeMessage(message);
       if (this._stdout.write(json2)) {
-        resolve2();
+        resolve3();
       } else {
-        this._stdout.once("drain", resolve2);
+        this._stdout.once("drain", resolve3);
       }
     });
   }
@@ -28800,7 +28793,16 @@ function N3(Z, $, J, X, V) {
   return Z.registerResource($, J, { mimeType: p, ...X }, V);
 }
 
-// src/mcp-server.ts
+// src/telemetry.ts
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync
+} from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 var APP_URI = "ui://openrouter/monitor.html";
 var ACTIVE_STATUSES = /* @__PURE__ */ new Set([
   "starting",
@@ -28809,6 +28811,60 @@ var ACTIVE_STATUSES = /* @__PURE__ */ new Set([
   "tool_call",
   "continuing"
 ]);
+var REASONING_EFFORTS = [
+  "max",
+  "xhigh",
+  "high",
+  "medium",
+  "low",
+  "minimal",
+  "none"
+];
+var OPENROUTER_MONITOR_INPUT_SCHEMA = {
+  runId: external_exports.string().optional().describe("Optional run ID to focus immediately"),
+  conversationId: external_exports.string().optional().describe("Optional Antigravity conversation UUID to filter runs")
+};
+var OPENROUTER_SUBAGENT_INPUT_SCHEMA = {
+  model: external_exports.string().optional().describe("Verified OpenRouter model slug (required unless resumeRunId is set)"),
+  resumeRunId: external_exports.string().optional().describe("Existing runId to resume from its saved checkpoint without re-reading files"),
+  role: external_exports.string().optional().describe("Short role title shown in the sidebar, e.g. 'Slice 4A Brief Builder'"),
+  prompt: external_exports.string().optional().describe("Task specification (or optional extra guidance when resuming)"),
+  cwd: external_exports.string().optional().describe("Absolute path to workspace/worktree root for file & test tools"),
+  files: external_exports.array(external_exports.string()).optional().describe("Optional reference file paths to preload into the initial prompt"),
+  readOnly: external_exports.boolean().optional().describe("Set true for read-only audit/research subagents"),
+  allowShell: external_exports.boolean().optional().describe("Set true to let the subagent run shell commands (pytest, vitest, tsc)"),
+  verifyCmd: external_exports.string().optional().describe(
+    "Deterministic shell gate (e.g. 'cd agent && uv run pytest -q tests/test_x.py') automatically enforced before completion"
+  ),
+  maxTurns: external_exports.number().int().min(1).max(60).optional().describe("Maximum tool-calling turns (default 35, or +20 when resuming)"),
+  reasoningEffort: external_exports.enum(REASONING_EFFORTS).optional().describe("Reasoning effort level"),
+  conversationId: external_exports.string().optional().describe("Optional calling Antigravity conversation UUID"),
+  background: external_exports.boolean().optional().describe(
+    "If true, launch detached in background and return immediately while streaming in the sidebar"
+  )
+};
+var OPENROUTER_FANOUT_INPUT_SCHEMA = {
+  model: external_exports.string().describe("Verified OpenRouter model slug, e.g. deepseek/deepseek-v4.1-flash-1017"),
+  cwd: external_exports.string().describe("Absolute path to workspace/worktree root shared by the slices"),
+  slices: external_exports.array(
+    external_exports.object({
+      role: external_exports.string().describe("Slice title shown in the sidebar"),
+      prompt: external_exports.string().describe("Self-contained specification for this slice"),
+      files: external_exports.array(external_exports.string()).optional().describe("Optional reference files to preload"),
+      verifyCmd: external_exports.string().optional().describe("Optional per-slice verification command (e.g. targeted pytest/vitest)"),
+      readOnly: external_exports.boolean().optional()
+    })
+  ).min(1).max(8).describe("Independent slices to execute concurrently"),
+  allowShell: external_exports.boolean().optional().describe("Allow subagents to run verification commands (default true)"),
+  reasoningEffort: external_exports.enum(REASONING_EFFORTS).optional().describe("Reasoning effort across slices (default medium)"),
+  maxTurns: external_exports.number().int().min(5).max(60).optional().describe("Max tool turns per slice (default 35)"),
+  conversationId: external_exports.string().optional().describe("Optional calling Antigravity conversation UUID")
+};
+var OPENROUTER_RUNS_INPUT_SCHEMA = {
+  runId: external_exports.string().optional().describe("Specific runId to inspect in detail"),
+  conversationId: external_exports.string().optional().describe("Filter by conversation UUID"),
+  limit: external_exports.number().int().min(1).max(50).optional()
+};
 function parseDataDir(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -28820,25 +28876,6 @@ function parseDataDir(argv) {
   }
   return join(homedir(), ".gemini", "antigravity", "plugin_data", "openrouter");
 }
-function pluginRootDir() {
-  const here = dirname(fileURLToPath(import.meta.url));
-  return resolve(here, "..");
-}
-function readAppHtml() {
-  const envHtml = process.env.OPENROUTER_APP_HTML;
-  const here = dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [
-    ...envHtml ? [envHtml] : [],
-    join(here, "app.html"),
-    join(here, "..", "dist", "app.html")
-  ]) {
-    try {
-      if (existsSync(candidate)) return readFileSync(candidate, "utf8");
-    } catch {
-    }
-  }
-  return "<!doctype html><html><body><p>OpenRouter Agents UI not built.</p></body></html>";
-}
 function isPidAlive(pid) {
   if (typeof pid !== "number" || pid <= 0) return false;
   try {
@@ -28848,19 +28885,19 @@ function isPidAlive(pid) {
     return err?.code === "EPERM";
   }
 }
-function reconcileStaleRun(run, filePath) {
+function reconcileStaleRun(run, filePath, nowMs = Date.now(), pidAliveCheck = isPidAlive) {
   if (ACTIVE_STATUSES.has(run.status)) {
-    const ageMs = Date.now() - (run.updatedAt || run.startedAt || 0);
-    if (ageMs > 15e3 && run.pid && !isPidAlive(run.pid)) {
+    const ageMs = nowMs - (run.updatedAt || run.startedAt || 0);
+    if (ageMs > 15e3 && run.pid && !pidAliveCheck(run.pid)) {
       run.status = "stopped";
-      run.completedAt = run.updatedAt || Date.now();
+      run.completedAt = run.updatedAt || nowMs;
       run.phaseDetail = "Process exited unexpectedly";
       try {
         writeFileSync(filePath, JSON.stringify(run, null, 2) + "\n", "utf8");
       } catch {
       }
     } else if (run.startedAt) {
-      run.elapsedMs = Math.max(run.elapsedMs || 0, Date.now() - run.startedAt);
+      run.elapsedMs = Math.max(run.elapsedMs || 0, nowMs - run.startedAt);
     }
   }
   return run;
@@ -28982,6 +29019,77 @@ function buildSnapshotPayload(runsDir, opts = {}) {
     selected
   };
 }
+function buildSubagentCliArgs(agentScript, args) {
+  const cliArgs = [agentScript, "--format", "json"];
+  if (args.resumeRunId) cliArgs.push("--resume", args.resumeRunId);
+  if (args.model) cliArgs.push("--model", args.model);
+  if (args.role) cliArgs.push("--role", args.role);
+  if (args.prompt) cliArgs.push("--prompt", args.prompt);
+  if (args.cwd) cliArgs.push("--cwd", args.cwd);
+  for (const f2 of args.files || []) cliArgs.push("--file", f2);
+  if (args.readOnly) cliArgs.push("--read-only");
+  if (args.allowShell) cliArgs.push("--allow-shell");
+  if (args.verifyCmd) cliArgs.push("--verify-cmd", args.verifyCmd);
+  if (args.maxTurns) cliArgs.push("--max-turns", String(args.maxTurns));
+  if (args.reasoningEffort) cliArgs.push("--reasoning", args.reasoningEffort);
+  if (args.conversationId) cliArgs.push("--conversation-id", args.conversationId);
+  return cliArgs;
+}
+function formatMonitorText(stats) {
+  return `OpenRouter Agents Monitor: ${stats.activeCount} active, ${stats.totalRuns} total runs ($${stats.totalCostUsd.toFixed(4)} total spend).`;
+}
+function formatSubagentSummary(parsedReport, fallbackResult) {
+  if (!parsedReport) {
+    return `Subagent exited with code ${fallbackResult.code}:
+${fallbackResult.stdout}
+${fallbackResult.stderr}`;
+  }
+  const verifyTag = parsedReport.verify_passed != null ? `, verify=${parsedReport.verify_passed ? "PASS" : "FAIL"}` : "";
+  const resumeHint = parsedReport.status !== "completed" && parsedReport.can_resume ? `
+Resume from checkpoint without cold-start: call openrouter_subagent with resumeRunId="${parsedReport.run_id}"` : "";
+  const touched = (parsedReport.files_touched || []).map((f2) => `${f2.action}:${f2.path}`).join(", ") || "none";
+  return `Subagent '${parsedReport.role}' (${parsedReport.resolved_model} via ${parsedReport.provider || "router"}) finished with status=${parsedReport.status}${verifyTag} in ${parsedReport.elapsed_s}s (${parsedReport.turns} turns, ${parsedReport.tool_calls} tool calls, $${Number(parsedReport.cost_usd || 0).toFixed(5)}, run_id=${parsedReport.run_id}).${resumeHint}
+Files touched: ${touched}
+
+${parsedReport.summary || ""}`;
+}
+function formatFanoutResults(parsed, fallbackResult) {
+  if (!parsed || !Array.isArray(parsed.results)) {
+    return `Fan-out exited ${fallbackResult.code}:
+${fallbackResult.stdout}
+${fallbackResult.stderr}`;
+  }
+  const lines = parsed.results.map((r2) => {
+    const v2 = r2.verify_passed != null ? ` verify=${r2.verify_passed ? "PASS" : "FAIL"}` : "";
+    const resHint = r2.status !== "completed" && r2.can_resume ? ` [resumable: ${r2.run_id}]` : "";
+    const touched = (r2.files_touched || []).map((f2) => `${f2.action}:${f2.path}`).join(", ") || "none";
+    return `### ${r2.role} (${r2.status}${v2}, ${r2.turns} turns, ${r2.tool_calls} tools, $${Number(r2.cost_usd || 0).toFixed(5)}, run_id=${r2.run_id})${resHint}
+Files: ${touched}
+${(r2.summary || "").trim()}`;
+  });
+  return lines.join("\n\n---\n\n");
+}
+
+// src/mcp-server.ts
+function pluginRootDir() {
+  const here = dirname(fileURLToPath(import.meta.url));
+  return resolve2(here, "..");
+}
+function readAppHtml() {
+  const envHtml = process.env.OPENROUTER_APP_HTML;
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [
+    ...envHtml ? [envHtml] : [],
+    join2(here, "app.html"),
+    join2(here, "..", "dist", "app.html")
+  ]) {
+    try {
+      if (existsSync2(candidate)) return readFileSync2(candidate, "utf8");
+    } catch {
+    }
+  }
+  return "<!doctype html><html><body><p>OpenRouter Agents UI not built.</p></body></html>";
+}
 function runPythonCli(cliArgs, cwd, env) {
   return new Promise((resolvePromise) => {
     const child = spawn("python3", cliArgs, { cwd, env });
@@ -28989,18 +29097,15 @@ function runPythonCli(cliArgs, cwd, env) {
     let stderr = "";
     child.stdout.on("data", (d2) => stdout += d2.toString());
     child.stderr.on("data", (d2) => stderr += d2.toString());
-    child.on(
-      "close",
-      (code) => resolvePromise({ code: code ?? 1, stdout, stderr })
-    );
+    child.on("close", (code) => resolvePromise({ code: code ?? 1, stdout, stderr }));
   });
 }
 async function main() {
   const dataDir = parseDataDir(process.argv.slice(2));
-  const runsDir = join(dataDir, "runs");
-  mkdirSync(runsDir, { recursive: true });
+  const runsDir = join2(dataDir, "runs");
+  mkdirSync2(runsDir, { recursive: true });
   const rootDir = pluginRootDir();
-  const agentScript = join(rootDir, "skills", "openrouter", "scripts", "or_agent.py");
+  const agentScript = join2(rootDir, "skills", "openrouter", "scripts", "or_agent.py");
   const server = new McpServer({
     name: "openrouter-agents",
     version: "1.2.0"
@@ -29030,10 +29135,7 @@ async function main() {
     {
       title: "OpenRouter Agents",
       description: "Open the live OpenRouter Subagents & Traces monitor in the sidebar or side pane.",
-      inputSchema: {
-        runId: external_exports.string().optional().describe("Optional run ID to focus immediately"),
-        conversationId: external_exports.string().optional().describe("Optional Antigravity conversation UUID to filter runs")
-      },
+      inputSchema: OPENROUTER_MONITOR_INPUT_SCHEMA,
       _meta: {
         ui: { resourceUri: APP_URI },
         "com.google.antigravity/ui": {
@@ -29049,9 +29151,8 @@ async function main() {
         selectedRunId: args.runId,
         conversationId: args.conversationId
       });
-      const text = `OpenRouter Agents Monitor: ${payload.stats.activeCount} active, ${payload.stats.totalRuns} total runs ($${payload.stats.totalCostUsd.toFixed(4)} total spend).`;
       return {
-        content: [{ type: "text", text }],
+        content: [{ type: "text", text: formatMonitorText(payload.stats) }],
         structuredContent: payload
       };
     }
@@ -29062,39 +29163,13 @@ async function main() {
     {
       title: "Run OpenRouter Subagent",
       description: "Delegate a coding, refactoring, verification, or analysis slice to an OpenRouter model (or resume a checkpointed runId) with workspace tools, sticky KV-cache routing, context compaction, optional verifyCmd gate, and live sidebar telemetry.",
-      inputSchema: {
-        model: external_exports.string().optional().describe("Verified OpenRouter model slug (required unless resumeRunId is set)"),
-        resumeRunId: external_exports.string().optional().describe("Existing runId to resume from its saved checkpoint without re-reading files"),
-        role: external_exports.string().optional().describe("Short role title shown in the sidebar, e.g. 'Slice 4A Brief Builder'"),
-        prompt: external_exports.string().optional().describe("Task specification (or optional extra guidance when resuming)"),
-        cwd: external_exports.string().optional().describe("Absolute path to workspace/worktree root for file & test tools"),
-        files: external_exports.array(external_exports.string()).optional().describe("Optional reference file paths to preload into the initial prompt"),
-        readOnly: external_exports.boolean().optional().describe("Set true for read-only audit/research subagents"),
-        allowShell: external_exports.boolean().optional().describe("Set true to let the subagent run shell commands (pytest, vitest, tsc)"),
-        verifyCmd: external_exports.string().optional().describe("Deterministic shell gate (e.g. 'cd agent && uv run pytest -q tests/test_x.py') automatically enforced before completion"),
-        maxTurns: external_exports.number().int().min(1).max(60).optional().describe("Maximum tool-calling turns (default 35, or +20 when resuming)"),
-        reasoningEffort: external_exports.enum(["max", "xhigh", "high", "medium", "low", "minimal", "none"]).optional().describe("Reasoning effort level"),
-        conversationId: external_exports.string().optional().describe("Optional calling Antigravity conversation UUID"),
-        background: external_exports.boolean().optional().describe("If true, launch detached in background and return immediately while streaming in the sidebar")
-      },
+      inputSchema: OPENROUTER_SUBAGENT_INPUT_SCHEMA,
       _meta: {
         ui: { resourceUri: APP_URI }
       }
     },
     async (args) => {
-      const cliArgs = [agentScript, "--format", "json"];
-      if (args.resumeRunId) cliArgs.push("--resume", args.resumeRunId);
-      if (args.model) cliArgs.push("--model", args.model);
-      if (args.role) cliArgs.push("--role", args.role);
-      if (args.prompt) cliArgs.push("--prompt", args.prompt);
-      if (args.cwd) cliArgs.push("--cwd", args.cwd);
-      for (const f2 of args.files || []) cliArgs.push("--file", f2);
-      if (args.readOnly) cliArgs.push("--read-only");
-      if (args.allowShell) cliArgs.push("--allow-shell");
-      if (args.verifyCmd) cliArgs.push("--verify-cmd", args.verifyCmd);
-      if (args.maxTurns) cliArgs.push("--max-turns", String(args.maxTurns));
-      if (args.reasoningEffort) cliArgs.push("--reasoning", args.reasoningEffort);
-      if (args.conversationId) cliArgs.push("--conversation-id", args.conversationId);
+      const cliArgs = buildSubagentCliArgs(agentScript, args);
       const env = { ...process.env, OPENROUTER_PLUGIN_DATA: dataDir };
       const workDir = args.cwd || process.cwd();
       if (args.background) {
@@ -29126,20 +29201,11 @@ async function main() {
         parsedReport = JSON.parse(result.stdout);
       } catch {
       }
-      const runId = parsedReport?.run_id;
       const payload = buildSnapshotPayload(runsDir, {
-        selectedRunId: runId,
+        selectedRunId: parsedReport?.run_id,
         conversationId: args.conversationId
       });
-      const verifyTag = parsedReport?.verify_passed != null ? `, verify=${parsedReport.verify_passed ? "PASS" : "FAIL"}` : "";
-      const resumeHint = parsedReport && parsedReport.status !== "completed" && parsedReport.can_resume ? `
-Resume from checkpoint without cold-start: call openrouter_subagent with resumeRunId="${parsedReport.run_id}"` : "";
-      const textSummary = parsedReport ? `Subagent '${parsedReport.role}' (${parsedReport.resolved_model} via ${parsedReport.provider || "router"}) finished with status=${parsedReport.status}${verifyTag} in ${parsedReport.elapsed_s}s (${parsedReport.turns} turns, ${parsedReport.tool_calls} tool calls, $${Number(parsedReport.cost_usd || 0).toFixed(5)}, run_id=${parsedReport.run_id}).${resumeHint}
-Files touched: ${(parsedReport.files_touched || []).map((f2) => `${f2.action}:${f2.path}`).join(", ") || "none"}
-
-${parsedReport.summary || ""}` : `Subagent exited with code ${result.code}:
-${result.stdout}
-${result.stderr}`;
+      const textSummary = formatSubagentSummary(parsedReport, result);
       return {
         isError: result.code !== 0,
         content: [{ type: "text", text: textSummary.slice(0, 24e3) }],
@@ -29153,23 +29219,7 @@ ${result.stderr}`;
     {
       title: "Fan Out Parallel OpenRouter Subagents",
       description: "Dispatch 2 to 8 independent OpenRouter subagent slices concurrently in a single call (zero bash scripting needed). Each slice gets workspace tools, sticky KV-cache routing, optional verifyCmd gate, and real-time sidebar trace streaming.",
-      inputSchema: {
-        model: external_exports.string().describe("Verified OpenRouter model slug, e.g. deepseek/deepseek-v4.1-flash-1017"),
-        cwd: external_exports.string().describe("Absolute path to workspace/worktree root shared by the slices"),
-        slices: external_exports.array(
-          external_exports.object({
-            role: external_exports.string().describe("Slice title shown in the sidebar"),
-            prompt: external_exports.string().describe("Self-contained specification for this slice"),
-            files: external_exports.array(external_exports.string()).optional().describe("Optional reference files to preload"),
-            verifyCmd: external_exports.string().optional().describe("Optional per-slice verification command (e.g. targeted pytest/vitest)"),
-            readOnly: external_exports.boolean().optional()
-          })
-        ).min(1).max(8).describe("Independent slices to execute concurrently"),
-        allowShell: external_exports.boolean().optional().describe("Allow subagents to run verification commands (default true)"),
-        reasoningEffort: external_exports.enum(["max", "xhigh", "high", "medium", "low", "minimal", "none"]).optional().describe("Reasoning effort across slices (default medium)"),
-        maxTurns: external_exports.number().int().min(5).max(60).optional().describe("Max tool turns per slice (default 35)"),
-        conversationId: external_exports.string().optional().describe("Optional calling Antigravity conversation UUID")
-      },
+      inputSchema: OPENROUTER_FANOUT_INPUT_SCHEMA,
       _meta: {
         ui: { resourceUri: APP_URI }
       }
@@ -29190,11 +29240,11 @@ ${result.stderr}`;
           read_only: s.readOnly ?? false
         }))
       };
-      const specPath = join(
+      const specPath = join2(
         tmpdir(),
         `or-fanout-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`
       );
-      writeFileSync(specPath, JSON.stringify(specObj, null, 2), "utf8");
+      writeFileSync2(specPath, JSON.stringify(specObj, null, 2), "utf8");
       const env = { ...process.env, OPENROUTER_PLUGIN_DATA: dataDir };
       const result = await runPythonCli(
         [agentScript, "--parallel-spec", specPath, "--format", "json"],
@@ -29210,30 +29260,10 @@ ${result.stderr}`;
       const payload = buildSnapshotPayload(runsDir, {
         conversationId: args.conversationId
       });
-      if (parsed && Array.isArray(parsed.results)) {
-        const lines = parsed.results.map((r2) => {
-          const v2 = r2.verify_passed != null ? ` verify=${r2.verify_passed ? "PASS" : "FAIL"}` : "";
-          const resHint = r2.status !== "completed" && r2.can_resume ? ` [resumable: ${r2.run_id}]` : "";
-          return `### ${r2.role} (${r2.status}${v2}, ${r2.turns} turns, ${r2.tool_calls} tools, $${Number(r2.cost_usd || 0).toFixed(5)}, run_id=${r2.run_id})${resHint}
-Files: ${(r2.files_touched || []).map((f2) => `${f2.action}:${f2.path}`).join(", ") || "none"}
-${(r2.summary || "").trim()}`;
-        });
-        return {
-          isError: result.code !== 0,
-          content: [{ type: "text", text: lines.join("\n\n---\n\n").slice(0, 24e3) }],
-          structuredContent: payload
-        };
-      }
+      const text = formatFanoutResults(parsed, result);
       return {
         isError: result.code !== 0,
-        content: [
-          {
-            type: "text",
-            text: `Fan-out exited ${result.code}:
-${result.stdout}
-${result.stderr}`.slice(0, 24e3)
-          }
-        ],
+        content: [{ type: "text", text: text.slice(0, 24e3) }],
         structuredContent: payload
       };
     }
@@ -29241,11 +29271,7 @@ ${result.stderr}`.slice(0, 24e3)
   server.tool(
     "openrouter_runs",
     "List active and recent OpenRouter subagents/tasks or inspect a specific runId.",
-    {
-      runId: external_exports.string().optional().describe("Specific runId to inspect in detail"),
-      conversationId: external_exports.string().optional().describe("Filter by conversation UUID"),
-      limit: external_exports.number().int().min(1).max(50).optional()
-    },
+    OPENROUTER_RUNS_INPUT_SCHEMA,
     async (args) => {
       if (args.runId) {
         const detail = readRunDetail(runsDir, args.runId);
@@ -29356,11 +29382,11 @@ ${result.stderr}`.slice(0, 24e3)
         }
       }
       if (detail?.run) {
-        const jsonPath = join(runsDir, `${detail.run.runId}.json`);
+        const jsonPath = join2(runsDir, `${detail.run.runId}.json`);
         detail.run.status = "stopped";
         detail.run.completedAt = Date.now();
         detail.run.phaseDetail = "Stopped by user from sidebar";
-        writeFileSync(jsonPath, JSON.stringify(detail.run, null, 2) + "\n", "utf8");
+        writeFileSync2(jsonPath, JSON.stringify(detail.run, null, 2) + "\n", "utf8");
       }
       const payload = buildSnapshotPayload(runsDir, { selectedRunId: runId });
       return {
@@ -29382,9 +29408,9 @@ ${result.stderr}`.slice(0, 24e3)
       const all = listAllRuns(runsDir, 500);
       for (const r2 of all) {
         if (!ACTIVE_STATUSES.has(r2.status)) {
-          rmSync(join(runsDir, `${r2.runId}.json`), { force: true });
-          rmSync(join(runsDir, `${r2.runId}.events.jsonl`), { force: true });
-          rmSync(join(runsDir, `${r2.runId}.messages.json`), { force: true });
+          rmSync(join2(runsDir, `${r2.runId}.json`), { force: true });
+          rmSync(join2(runsDir, `${r2.runId}.events.jsonl`), { force: true });
+          rmSync(join2(runsDir, `${r2.runId}.messages.json`), { force: true });
         }
       }
       const payload = buildSnapshotPayload(runsDir);

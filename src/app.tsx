@@ -386,7 +386,7 @@ function MonitorView({ app }: { app: App }) {
         {
           method: "com.google.antigravity/toggle-aux-pane",
           params: { tabType: "fileView", uri },
-        },
+        } as unknown as Parameters<App["request"]>[0],
         TOGGLE_AUX_SCHEMA,
       );
     } catch {
